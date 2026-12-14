@@ -59,7 +59,20 @@ function main(): void {
 
   clearOutput(outputDir);
   copyTree(gameDir, join(outputDir, "game"));
-  copyTree(shotsDir, join(outputDir, "screenshots"));
+  // Copy only the four screenshots this entry hands in, by name. The
+  // repository can still hold older shots from a previous version
+  // (the push helper never deletes files), and buildDossier refuses
+  // more than four screenshots in the output.
+  const HAND_IN_SHOTS = ["1-moonlit.jpg", "2-upgrades.jpg", "3-boss.jpg", "4-title.jpg"];
+  const shotsOut = join(outputDir, "screenshots");
+  mkdirSync(shotsOut, { recursive: true });
+  chmodSync(shotsOut, 0o755);
+  for (const name of HAND_IN_SHOTS) {
+    const src = join(shotsDir, name);
+    if (!existsSync(src)) throw new Error(`screenshots/${name} is missing — nothing to hand in`);
+    copyFileSync(src, join(shotsOut, name));
+    chmodSync(join(shotsOut, name), 0o644);
+  }
 
   const dossier = buildDossier(outputDir, CAPS);
   const dossierPath = join(outputDir, "dossier.json");
