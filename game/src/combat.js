@@ -26,9 +26,11 @@ export function comboBonus(state, attacker, target) {
 export function previewStrike(state, attacker, target, baseDmg) {
   const cover = coverAt(state, target.x, target.y);
   const combo = comboBonus(state, attacker, target);
-  const dmg = Math.max(1, baseDmg + combo - cover);
+  const marked = target.marked > 0 ? 4 : 0;
+  const chain = attacker.side === "cat" ? Math.min(4, state.chain || 0) : 0;
+  const dmg = Math.max(1, baseDmg + combo + marked + chain - cover);
   return {
-    base: baseDmg, cover, combo, dmg,
+    base: baseDmg, cover, combo, marked, chain, dmg,
     hitChance: cover > 0 ? 80 : 92,
     critChance: 15,
     critDmg: Math.round(dmg * 1.6),
@@ -56,6 +58,8 @@ export function resolveStrike(state, attacker, target, baseDmg) {
 export function applyStatus(unit, status) {
   if (status === "stun") unit.stun = Math.max(unit.stun || 0, 1);
   if (status === "slow") unit.slow = Math.max(unit.slow || 0, 1);
+  if (status === "burn") unit.burn = Math.max(unit.burn || 0, 2);
+  if (status === "marked") unit.marked = Math.max(unit.marked || 0, 2);
 }
 
 // Refresh a unit for its side's new turn: movement (slowed = -2),
@@ -65,6 +69,7 @@ export function refreshUnit(unit) {
   unit.acted = false;
   unit.moveNow = Math.max(1, unit.move - (unit.slow > 0 ? 2 : 0));
   if (unit.slow > 0) unit.slow--;
+  if (unit.marked > 0) unit.marked--;
   if (unit.cooldown > 0) unit.cooldown--;
   if (unit.stun > 0) {
     unit.stun--;

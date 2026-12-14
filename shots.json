@@ -1,6 +1,6 @@
 [
-  {"name": "1-board.jpg", "query": "?shot=board&seed=7"},
-  {"name": "2-attack.jpg", "query": "?shot=attack&seed=7"},
+  {"name": "1-moonlit.jpg", "query": "?shot=moonlit&seed=7"},
+  {"name": "2-upgrades.jpg", "query": "?shot=upgrades&seed=7"},
   {"name": "3-boss.jpg", "query": "?shot=boss&seed=7"},
   {"name": "4-title.jpg", "query": "?shot=title&seed=7"}
 ]

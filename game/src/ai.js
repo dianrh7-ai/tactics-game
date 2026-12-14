@@ -23,7 +23,7 @@ export function pickTarget(state, foe) {
 // Tiles next to a unit where an attacker could stand to hit it.
 function strikeTiles(state, target, range) {
   return tilesInRange(target, range).filter(
-    (t) => state.map[t.y][t.x] === "." || state.map[t.y][t.x] === ",");
+    (t) => [".", ",", "Y", "N", "L"].includes(state.map[t.y][t.x]));
 }
 
 // Plan one foe's activation: {path, target, tower} — main.js animates it.

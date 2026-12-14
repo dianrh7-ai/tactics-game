@@ -25,13 +25,18 @@ export const state = {
   cursor: { x: 1, y: 3 }, floaters: [], particles: [],
   score: 0, turn: 1, kos: 0, totalTurns: 0, log: [],
   activeFoe: null, squadHp: null,
+  chain: 0, bestChain: 0, night: false,
+  upgrades: { hp: 0, atk: 0, move: 0 }, upgradeLog: [],
 };
 
 function makeCat(def, x, y, savedHp) {
+  const maxHp = def.hp + state.upgrades.hp;
   return {
-    ...def, side: "cat", x, y, maxHp: def.hp,
-    hp: savedHp ?? def.hp, moveNow: def.move,
+    ...def, side: "cat", x, y, maxHp,
+    atk: def.atk + state.upgrades.atk, move: def.move + state.upgrades.move,
+    hp: savedHp ?? maxHp, moveNow: def.move + state.upgrades.move,
     moved: false, acted: false, cooldown: 0, shield: 0, stun: 0, slow: 0, flash: 0,
+    burn: 0, marked: 0,
   };
 }
 function makeFoe(kind, x, y) {
@@ -39,14 +44,16 @@ function makeFoe(kind, x, y) {
   return {
     ...def, id: kind + "-" + x + "-" + y, side: "foe", x, y, maxHp: def.hp,
     moveNow: def.move, moved: false, acted: false, cooldown: 0,
-    shield: 0, stun: 0, slow: 0, flash: 0, scarf: "#333", fur: "#888", stripe: "#555",
+    shield: 0, stun: 0, slow: 0, flash: 0, burn: 0, marked: 0, scarf: "#333", fur: "#888", stripe: "#555",
   };
 }
 
 export function startMission(index, keepSquad) {
   const mission = MISSIONS[index];
   state.missionIndex = index;
-  state.map = mission.map;
+  state.map = mission.map.slice(); // mutable: yarn bombs / catnip get consumed
+  state.night = !!mission.night;
+  state.chain = 0;
   state.screen = "play";
   state.phase = "player";
   state.turn = 1;
@@ -65,8 +72,9 @@ export function startMission(index, keepSquad) {
       const saved = keepSquad?.[id];
       // Between missions the squad patches up: +60% of max, fallen cats
       // get back up at half health, nobody starts a mission above max.
-      const hp = saved === undefined ? def.hp
-        : Math.min(def.hp, Math.max(Math.ceil(def.hp / 2), saved + Math.ceil(def.hp * 0.6)));
+      const maxHp = def.hp + state.upgrades.hp;
+      const hp = saved === undefined ? maxHp
+        : Math.min(maxHp, Math.max(Math.ceil(maxHp / 2), saved + Math.ceil(maxHp * 0.6)));
       return makeCat(def, x, y, hp);
     }),
     ...mission.foes.map(([kind, x, y]) => makeFoe(kind, x, y)),
@@ -80,6 +88,9 @@ export function startMission(index, keepSquad) {
 }
 
 export function startGame() {
+  state.upgrades = { hp: 0, atk: 0, move: 0 };
+  state.upgradeLog = [];
+  state.chain = 0; state.bestChain = 0;
   state.score = 0;
   state.kos = 0;
   state.totalTurns = 0;
@@ -117,10 +128,16 @@ function foesAlive() { return state.units.filter((u) => u.side === "foe" && u.hp
 function refreshHud() {
   const mission = MISSIONS[state.missionIndex];
   $("score").textContent = state.score;
+  const chip = $("chain-chip");
+  if (chip) {
+    chip.textContent = "🔥 CHAIN x" + state.chain + (state.chain ? "  (+" + Math.min(4, state.chain) + " dmg)" : "");
+    chip.classList.toggle("hot", state.chain >= 2);
+  }
   $("objective").innerHTML =
     `${mission.objective}<div class="sub">Turn ${state.turn} · Enemies left: ${foesAlive().length}` +
     (state.tower ? ` · 🏰 Tower HP ${Math.max(0, state.tower.hp)}/${state.tower.maxHp}` : "") +
-    ` · KOs ${state.kos}</div>`;
+    ` · KOs ${state.kos}` +
+    (state.upgradeLog.length ? ` · ⬆️ ${state.upgradeLog.join(" · ")}` : "") + `</div>`;
   // turn order pips: squad first, then machines
   $("turn-order").innerHTML = state.units.map((u) => {
     const cls = ["pip", u.side === "cat" ? "cat" : "foe",
@@ -138,7 +155,8 @@ function refreshHud() {
       `<div class="hpbar ${u.hp / u.maxHp < 0.35 ? "low" : ""}"><div style="width:${(u.hp / u.maxHp) * 100}%"></div></div>` +
       `<div class="stats"><span>❤️ ${u.hp}/${u.maxHp}</span><span>👣 Move ${u.moveNow}</span>` +
       `<span>⚔️ ${u.atk} (rng ${u.range})</span>${cover ? `<span>🌿 Cover -${cover}</span>` : ""}` +
-      `${u.shield ? `<span>🛡 ${u.shield}</span>` : ""}${u.slow ? `<span>🐌 Slowed</span>` : ""}</div>` +
+      `${u.shield ? `<span>🛡 ${u.shield}</span>` : ""}${u.slow ? `<span>🐌 Slowed</span>` : ""}` +
+      `${u.burn ? `<span>🔥 BURN ${u.burn}</span>` : ""}${u.marked ? `<span>🎯 MARKED +4</span>` : ""}</div>` +
       `<div class="ability-line">${u.ability.icon} ${u.ability.name}: ${u.ability.blurb}` +
       `${u.cooldown > 0 ? ` (ready in ${u.cooldown})` : ""}</div>`;
   } else {
@@ -155,6 +173,8 @@ function refreshHud() {
       `⚔️ ${p.attacker.name} → ${p.target.face} ${p.target.name}: ` +
       `<b>${p.info.dmg} DMG</b> · ${p.info.hitChance}% hit · crit ${p.info.critDmg}` +
       (p.info.combo ? ` · <span class="ko">COMBO +${p.info.combo}!</span>` : "") +
+      (p.info.chain ? ` · <span class="ko">🔥 CHAIN +${p.info.chain}!</span>` : "") +
+      (p.info.marked ? ` · <span class="ko">🎯 MARKED +4!</span>` : "") +
       (p.info.cover ? ` · 🌿 cover -${p.info.cover}` : "") +
       (p.info.lethal ? ` · <span class="ko">💀 KO!</span>` : ` · leaves ${Math.max(0, p.target.hp - p.info.dmg)} HP`) +
       `<br>Click the target again or press ATTACK to strike!`;
@@ -266,7 +286,21 @@ async function strike(attacker, target, baseDmg, label) {
   if (r.preview.combo) floater(attacker.x, attacker.y, "COMBO +3!", "#a7f070", 24);
   if (r.absorbed) floater(target.x, target.y, "🛡 -" + r.absorbed, "#41a6f6", 22);
   log(`${attacker.face} <b>${attacker.name}</b> ${label} ${target.face} ${target.name} for <b>${r.dmg + r.absorbed}</b>${r.crit ? " CRIT!" : ""}${r.preview.combo ? " (combo +3)" : ""}`);
-  if (attacker.side === "cat") state.score += SCORE.hit + (r.crit ? SCORE.crit : 0);
+  if (attacker.side === "cat") {
+    state.chain++;
+    state.bestChain = Math.max(state.bestChain, state.chain);
+    state.score += SCORE.hit + (r.crit ? SCORE.crit : 0);
+    if (state.chain >= 2) {
+      const bonus = state.chain * 25;
+      state.score += bonus;
+      floater(attacker.x, attacker.y, "🔥 CHAIN x" + state.chain + " +" + bonus, "#ff9f1c", 30);
+    }
+  }
+  if ((attacker.kind === "owl" || attacker.kind === "turret") && target.side === "cat" && target.hp > 0) {
+    applyStatus(target, "marked");
+    floater(target.x, target.y, "🎯 MARKED! +4 dmg taken", "#ff5c8a", 26);
+    log(`🎯 <b>${target.name}</b> is MARKED by ${attacker.name} — +4 damage taken!`);
+  }
   if (r.crit) sfx.crit(); else sfx.attack();
   if (r.ko) {
     floater(target.x, target.y, "💀 KO!", "#ffd166", 38);
@@ -320,6 +354,12 @@ async function doAbility(cat, target) {
     floater(cat.x, cat.y, "🧶🧶 RAPID YARN!", "#ffd166", 26);
     await strike(cat, target, ab.dmg, "yarns");
     if (target.hp > 0) { await sleep(180); await strike(cat, target, ab.dmg, "yarns again"); }
+    if (target.hp > 0) {
+      applyStatus(target, "burn");
+      floater(target.x, target.y, "🔥 BURNING! -4/turn", "#ff9f1c", 28);
+      log(`🔥 <b>${target.name}</b> is BURNING — 4 damage at the start of its turns!`);
+      sfx.blast();
+    }
   } else if (ab.id === "heal") {
     const healed = Math.min(ab.heal, target.maxHp - target.hp);
     target.hp += healed;
@@ -377,6 +417,7 @@ export async function clickTile(x, y) {
       sfx.move();
       await animatePath(cat, pathTo(node));
       cat.moved = true;
+      triggerTile(cat);
       state.busy = false;
       const foes = foesAlive().filter((f) => dist(cat, f) <= cat.range);
       if (!cat.acted && foes.length) toast(`⚔️ ${cat.name} can attack — click a red foe!`);
@@ -396,10 +437,86 @@ export async function clickTile(x, y) {
   refreshHud();
 }
 
+// ---------- interactive tiles + upgrades ----------
+function setTile(x, y, ch) {
+  const row = state.map[y];
+  state.map[y] = row.slice(0, x) + ch + row.slice(x + 1);
+}
+export function triggerTile(cat) {
+  const cell = state.map[cat.y][cat.x];
+  if (cell === "Y") {
+    setTile(cat.x, cat.y, ".");
+    banner("🧶💥 YARN BOMB!", false);
+    floater(cat.x, cat.y, "🧶💥 YARN BOMB -8!", "#ff9f1c", 34);
+    burst(cat.x, cat.y, "#ff8fab", 34);
+    sfx.blast();
+    log(`🧶💥 <b>${cat.name}</b> triggers a YARN BOMB — 8 damage to every adjacent machine!`);
+    for (const foe of foesAlive().filter((f) => dist(cat, f) === 1)) {
+      foe.hp = Math.max(0, foe.hp - 8);
+      foe.flash = 250;
+      floater(foe.x, foe.y, "-8 💥", "#ff5c8a", 34);
+      if (foe.hp <= 0) {
+        floater(foe.x, foe.y, "💀 KO!", "#ffd166", 36);
+        state.kos++; state.score += SCORE.ko + (foe.score || 0);
+        log(`💀 <b>${foe.name}</b> scrapped by the yarn bomb!`);
+        sfx.ko();
+      }
+    }
+    state.score += 60;
+  } else if (cell === "N") {
+    setTile(cat.x, cat.y, ".");
+    const healed = Math.min(8, cat.maxHp - cat.hp);
+    cat.hp += healed;
+    floater(cat.x, cat.y, "🌿 CATNIP +" + healed + " HP", "#a7f070", 30);
+    burst(cat.x, cat.y, "#a7f070", 20);
+    log(`🌿 <b>${cat.name}</b> rolls in catnip: +${healed} HP!`);
+    state.score += 30;
+    sfx.heal();
+  }
+  refreshHud();
+}
+
+export const UPGRADES = [
+  { id: "hp", icon: "❤️", name: "COZY BEDS", blurb: "+8 MAX HP for every cat", apply: () => { state.upgrades.hp += 8; } },
+  { id: "atk", icon: "⚔️", name: "SHARP CLAWS", blurb: "+2 ATTACK for every cat", apply: () => { state.upgrades.atk += 2; } },
+  { id: "move", icon: "👣", name: "ZOOMIES", blurb: "+1 MOVE for every cat, all missions", apply: () => { state.upgrades.move += 1; } },
+];
+export function applyUpgrade(id) {
+  const up = UPGRADES.find((u) => u.id === id);
+  if (!up) return null;
+  up.apply();
+  state.upgradeLog.push(up.icon + " " + up.name);
+  state.score += 100;
+  return up;
+}
+export function showUpgradeChoice(saved, bonus, flawless) {
+  state.screen = "missionClear";
+  showOverlay(`
+    <div class="sheet upgrade-sheet"><h2>🎉 ${MISSIONS[state.missionIndex].name.split("—")[1].trim().toUpperCase()} CLEAR!</h2>
+    <p>Bonus <b>+${bonus}</b>${flawless ? " (flawless squad!)" : ""} · squad patches up (+60% HP)<br>
+    ⭐ Score: <b>${state.score}</b> · 🤖 Scrapped: <b>${state.kos}</b> · 🔥 Best chain: <b>x${state.bestChain}</b></p>
+    <div class="upgrade-title">⬆️ CHOOSE 1 UPGRADE FOR THE WHOLE SQUAD ⬆️</div>
+    <div class="upgrade-row">
+      ${UPGRADES.map((u) => `<button class="upgrade-card" data-upgrade="${u.id}">
+        <div class="up-icon">${u.icon}</div><div class="up-name">${u.name}</div>
+        <div class="up-blurb">${u.blurb}</div></button>`).join("")}
+    </div>
+    <p>Next: <b>${MISSIONS[state.missionIndex + 1].name}</b></p></div>`);
+  for (const el of document.querySelectorAll(".upgrade-card"))
+    el.addEventListener("click", () => {
+      const up = applyUpgrade(el.dataset.upgrade);
+      sfx.win();
+      toast(up.icon + " " + up.name + " chosen!");
+      startMission(state.missionIndex + 1, saved);
+    });
+  refreshHud();
+}
+
 // ---------- enemy phase ----------
 export async function endTurn() {
   if (state.screen !== "play" || state.phase !== "player" || state.busy) return;
   state.phase = "enemy";
+  state.chain = 0;
   state.selected = null;
   state.preview = null;
   state.moveTiles = [];
@@ -431,7 +548,29 @@ export async function endTurn() {
 
   for (const foe of foesAlive()) {
     if (state.screen !== "play") return;
+    if (foe.hp <= 0) continue;
     state.activeFoe = foe;
+    if (foe.burn > 0) {
+      foe.burn--;
+      foe.hp = Math.max(0, foe.hp - 4);
+      foe.flash = 250;
+      floater(foe.x, foe.y, "🔥 BURN -4", "#ff9f1c", 34);
+      burst(foe.x, foe.y, "#ff9f1c", 18);
+      log(`🔥 <b>${foe.name}</b> burns for 4!`);
+      state.score += 20;
+      sfx.blast();
+      refreshHud();
+      await sleep(600);
+      if (foe.hp <= 0) {
+        floater(foe.x, foe.y, "💀 KO!", "#ffd166", 36);
+        state.kos++; state.score += SCORE.ko + (foe.score || 0);
+        log(`💀 <b>${foe.name}</b> burns out!`);
+        sfx.ko();
+        refreshHud();
+        if (checkEnd()) return;
+        continue;
+      }
+    }
     const was = refreshUnit(foe);
     refreshHud();
     if (was === "stunned") {
@@ -499,7 +638,7 @@ function checkEnd() {
     showOverlay(`
       <div class="sheet"><h2>${towerDown ? "🏰 THE TOWER FELL!" : "💀 SQUAD DOWN!"}</h2>
       <p>The machines take the garden… this time.</p>
-      <div class="final-stats">Mission reached: <b>${state.missionIndex + 1} / 3</b><br>
+      <div class="final-stats">Mission reached: <b>${state.missionIndex + 1} / 4</b><br>
       Machines scrapped: <b>${state.kos}</b> · Score: <b>${state.score}</b></div>
       <button class="big-btn" id="again-btn">🐾 TRY AGAIN</button></div>`);
     $("again-btn").addEventListener("click", () => { sfx.select(); startGame(); });
@@ -519,20 +658,14 @@ function checkEnd() {
         The garden, the tower and the sunny nap spots are yours again! 🐱☀️</p>
         <div class="final-stats">⭐ Final score: <b>${state.score}</b><br>
         🤖 Machines scrapped: <b>${state.kos}</b> · 🔄 Total turns: <b>${state.totalTurns + state.turn}</b><br>
-        🐾 Cats standing: <b>${catsAlive().length} / 4</b>${flawless ? " · ✨ FLAWLESS SQUAD!" : ""}</div>
+        🐾 Cats standing: <b>${catsAlive().length} / 4</b>${flawless ? " · ✨ FLAWLESS SQUAD!" : ""}<br>
+        🔥 Best chain: <b>x${state.bestChain}</b>${state.upgradeLog.length ? " · ⬆️ " + state.upgradeLog.join(" · ") : ""}</div>
         <button class="big-btn" id="again-btn">🐾 PLAY AGAIN</button></div>`);
       $("again-btn").addEventListener("click", () => { sfx.select(); startGame(); });
     } else {
-      state.screen = "missionClear";
       const saved = {};
       for (const c of state.units.filter((u) => u.side === "cat")) saved[c.id] = c.hp;
-      showOverlay(`
-        <div class="sheet"><h2>🎉 ${MISSIONS[state.missionIndex].name.split("—")[1].trim().toUpperCase()} CLEAR!</h2>
-        <p>Bonus <b>+${bonus}</b>${flawless ? " (flawless squad!)" : ""} · the squad patches up (+60% HP).</p>
-        <div class="final-stats">⭐ Score: <b>${state.score}</b> · 🤖 Scrapped: <b>${state.kos}</b></div>
-        <p>Next: <b>${MISSIONS[state.missionIndex + 1].name}</b></p>
-        <button class="big-btn" id="next-btn">▶ NEXT MISSION</button></div>`);
-      $("next-btn").addEventListener("click", () => { sfx.select(); startMission(state.missionIndex + 1, saved); });
+      showUpgradeChoice(saved, bonus, flawless);
     }
     refreshHud();
     return true;
@@ -556,10 +689,12 @@ function showTitle() {
   showOverlay(`
     <div class="sheet">
       <h1>🐾 MOCHI'S<br>TACTICS SQUAD</h1>
-      <p>Robot vacuums and wind-up mice have invaded the garden!<br>
-      Command 4 cats on the grid: <b style="color:#41a6f6">blue = move</b>,
-      <b style="color:#ff5c8a">red = attack</b>, stand beside a foe for <b>COMBO +3</b>,
-      hide in flowers for 🌿 cover. Clear <b>3 missions</b> and scrap <b>👑 KING VAC</b>!</p>
+      <div class="subtitle">🌙 MOONLIT UPGRADES ⬆️</div>
+      <p>Robot vacuums, 🦉 owl drones and laser turrets have invaded!<br>
+      <b style="color:#41a6f6">Blue = move</b>, <b style="color:#ff5c8a">red = attack</b> ·
+      🔥 build a <b>CHAIN</b> for bonus damage · 🧶 step on <b>YARN BOMBS</b> ·
+      🌿 catnip heals · choose an <b>⬆️ UPGRADE</b> after every mission.<br>
+      Clear <b>4 missions</b> — garden, tower, 🌙 moonlit rooftops — and scrap <b>👑 KING VAC</b>!</p>
       <div class="roster">
         ${CATS.map((c) => `<div class="rc"><div class="face">${c.face}</div><div class="nm">${c.name}</div>
           <div class="rl">${c.role}<br>${c.ability.icon} ${c.ability.name}</div></div>`).join("")}
@@ -659,7 +794,7 @@ startMission(0, null);
 if (params.has("shot")) {
   stageShot(params.get("shot"), state, {
     startMission, startGame, selectCat, clickTile, floater, refreshHud,
-    showTitle, updateOverlays, previewStrike,
+    showTitle, updateOverlays, previewStrike, showUpgradeChoice, applyUpgrade,
   });
 } else {
   showTitle();
@@ -668,4 +803,4 @@ if (params.has("shot")) {
 requestAnimationFrame(frame);
 
 // Handle for the headless playtest harness.
-window.__tactics = { state, startGame, startMission, selectCat, clickTile, endTurn, refreshHud };
+window.__tactics = { state, startGame, startMission, selectCat, clickTile, endTurn, refreshHud, applyUpgrade, triggerTile };

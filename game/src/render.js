@@ -23,8 +23,19 @@ function drawTerrain(g, state, t) {
     for (let x = 0; x < COLS; x++) {
       const cell = state.map[y][x];
       const X = px(x), Y = py(y);
-      g.fillStyle = (x + y) % 2 ? "#5db356" : "#67bf5e";
+      g.fillStyle = state.night
+        ? ((x + y) % 2 ? "#2e3d6e" : "#35487c")
+        : ((x + y) % 2 ? "#5db356" : "#67bf5e");
       g.fillRect(X, Y, TILE, TILE);
+      if (state.night) {
+        g.strokeStyle = "rgba(160,190,255,0.16)"; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(X, Y + 25); g.lineTo(X + TILE, Y + 25);
+        g.moveTo(X, Y + 51); g.lineTo(X + TILE, Y + 51); g.stroke();
+        if ((x * 31 + y * 17) % 4 === 0) {
+          g.fillStyle = "rgba(255,255,210,0.9)";
+          g.beginPath(); g.arc(X + 12 + ((x * 13 + y * 7) % 50), Y + 10 + ((x * 5 + y * 11) % 20), 2.2, 0, 7); g.fill();
+        }
+      }
       // mowing stripes + grass speckles, fixed per tile so frames are stable
       g.fillStyle = "rgba(255,255,255,0.05)";
       if (x % 2 === 0) g.fillRect(X, Y, TILE / 2, TILE);
@@ -38,11 +49,22 @@ function drawTerrain(g, state, t) {
       if (cell === "#") drawCrate(g, X, Y);
       if (cell === "T") drawTree(g, X, Y);
       if (cell === "S") drawTower(g, X, Y, state);
+      if (cell === "Y") drawYarnBomb(g, X, Y, t);
+      if (cell === "N") drawCatnip(g, X, Y);
+      if (cell === "L") drawLantern(g, X, Y, t);
       g.strokeStyle = "rgba(20,60,30,0.28)";
       g.lineWidth = 1.5;
       g.strokeRect(X + 0.75, Y + 0.75, TILE - 1.5, TILE - 1.5);
     }
   }
+  // tile labels in a second pass so neighbour tiles never paint over them
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < COLS; x++) {
+      const cell = state.map[y][x], X = px(x), Y = py(y);
+      if (cell === "Y") pill(g, X, Y + TILE - 21, "🧶 BOMB -8", "rgba(177,62,83,0.95)");
+      if (cell === "N") pill(g, X, Y + TILE - 21, "🌿 CATNIP +8", "rgba(24,110,58,0.95)");
+      if (cell === "L") pill(g, X, Y + TILE - 21, "🏮 LANTERN", "rgba(90,58,0,0.92)");
+    }
 }
 
 function drawFlowers(g, X, Y, x, y) {
@@ -131,6 +153,53 @@ function drawTower(g, X, Y, state) {
     g.fillText("🏰 " + Math.max(0, state.tower.hp), X + 38, Y + TILE - 2);
     g.textAlign = "left";
   }
+}
+
+function pill(g, X, Y, text, bg, fg = "#ffffff") {
+  g.font = "900 13px Trebuchet MS, sans-serif";
+  const w = g.measureText(text).width + 12;
+  g.fillStyle = bg;
+  roundRect(g, X + 38 - w / 2, Y, w, 19, 8); g.fill();
+  g.fillStyle = fg; g.textAlign = "center";
+  g.fillText(text, X + 38, Y + 14);
+  g.textAlign = "left";
+}
+function drawYarnBomb(g, X, Y, t) {
+  const pulse = 1 + Math.sin(t / 200) * 0.06;
+  g.save(); g.translate(X + 38, Y + 34); g.scale(pulse, pulse); g.translate(-38, -34);
+  g.fillStyle = "#ff5c8a";
+  g.beginPath(); g.arc(38, 34, 20, 0, 7); g.fill();
+  g.strokeStyle = "#b13e53"; g.lineWidth = 3;
+  for (const r of [14, 8]) { g.beginPath(); g.arc(38, 34, r, 0.4, 5.4); g.stroke(); }
+  g.beginPath(); g.moveTo(20, 22); g.quadraticCurveTo(38, 42, 57, 24); g.stroke();
+  g.strokeStyle = "#ffd166"; g.lineWidth = 3.5;
+  g.beginPath(); g.moveTo(38, 14); g.quadraticCurveTo(44, 5, 52, 7); g.stroke();
+  g.font = "18px sans-serif"; g.fillText("💥", 47, 15);
+  g.restore();
+}
+function drawCatnip(g, X, Y) {
+  g.fillStyle = "rgba(30,110,60,0.55)";
+  roundRect(g, X + 5, Y + 6, TILE - 10, TILE - 28, 14); g.fill();
+  for (let i = 0; i < 6; i++) {
+    const lx = X + 16 + (i % 3) * 22, ly = Y + 20 + Math.floor(i / 3) * 18;
+    g.fillStyle = i % 2 ? "#38b764" : "#a7f070";
+    g.beginPath(); g.ellipse(lx, ly, 11, 6, (i - 2) * 0.5, 0, 7); g.fill();
+  }
+  g.font = "19px sans-serif"; g.fillText("🌿", X + 29, Y + 28);
+}
+function drawLantern(g, X, Y, t) {
+  const glow = g.createRadialGradient(X + 38, Y + 28, 4, X + 38, Y + 28, 52);
+  glow.addColorStop(0, "rgba(255,205,117,0.55)");
+  glow.addColorStop(1, "rgba(255,205,117,0)");
+  g.fillStyle = glow;
+  g.beginPath(); g.arc(X + 38, Y + 28, 52, 0, 7); g.fill();
+  g.fillStyle = "#3a2a4a"; g.fillRect(X + 35, Y + 32, 6, 32);
+  g.fillStyle = "#ffd166";
+  roundRect(g, X + 24, Y + 10, 28, 26, 7); g.fill();
+  g.strokeStyle = "#7c4f24"; g.lineWidth = 3;
+  roundRect(g, X + 24, Y + 10, 28, 26, 7); g.stroke();
+  g.fillStyle = "#fff3d6";
+  g.beginPath(); g.arc(X + 38, Y + 23, 7 + Math.sin(t / 300) * 1.2, 0, 7); g.fill();
 }
 
 function drawOverlays(g, state, t) {
@@ -296,6 +365,48 @@ function drawFoe(g, u, X, Y, t) {
     g.fillStyle = "#566c86";
     g.beginPath(); g.arc(28, 66, 6, 0, 7); g.fill();
     g.beginPath(); g.arc(50, 66, 6, 0, 7); g.fill();
+  } else if (u.kind === "owl") {
+    const flap = Math.sin(t / 220 + u.x) * 6;
+    g.fillStyle = "#6a4c93";
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(38 + s * 27, 42 - flap * s * 0.4, 17, 9, s * 0.6, 0, 7); g.fill();
+    }
+    g.fillStyle = "#8e6cc8";
+    g.beginPath(); g.ellipse(38, 46, 23, 25, 0, 0, 7); g.fill();
+    g.fillStyle = "#d9c8ff";
+    g.beginPath(); g.ellipse(38, 54, 14, 15, 0, 0, 7); g.fill();
+    for (const s of [-1, 1]) {
+      g.fillStyle = "#6a4c93";
+      g.beginPath(); g.moveTo(38 + s * 18, 26); g.lineTo(38 + s * 24, 10); g.lineTo(38 + s * 6, 20); g.closePath(); g.fill();
+      g.fillStyle = "#ffffff";
+      g.beginPath(); g.arc(38 + s * 10, 34, 9.5, 0, 7); g.fill();
+      g.fillStyle = "#ff004d";
+      g.beginPath(); g.arc(38 + s * 10, 34, 4.6, 0, 7); g.fill();
+      g.fillStyle = "#fff";
+      g.beginPath(); g.arc(38 + s * 10 - 1.5, 32, 1.6, 0, 7); g.fill();
+    }
+    g.fillStyle = "#ff9f1c";
+    g.beginPath(); g.moveTo(33, 43); g.lineTo(43, 43); g.lineTo(38, 50); g.closePath(); g.fill();
+    g.font = "17px sans-serif"; g.fillText("🎯", 54, 20);
+  } else if (u.kind === "turret") {
+    g.fillStyle = "#2b2d42";
+    roundRect(g, 14, 52, 48, 16, 5); g.fill();
+    g.fillStyle = "#571c2b";
+    g.beginPath(); g.arc(38, 46, 24, Math.PI, 0); g.fill();
+    g.strokeStyle = "#ff8fa3"; g.lineWidth = 3.5;
+    g.beginPath(); g.arc(38, 46, 24, Math.PI, 0); g.stroke();
+    g.fillStyle = "#141b3d";
+    roundRect(g, 22, 30, 32, 18, 7); g.fill();
+    const pulse = 6 + Math.sin(t / 180) * 1.6;
+    g.fillStyle = "#ff004d";
+    g.beginPath(); g.arc(38, 39, pulse, 0, 7); g.fill();
+    g.fillStyle = "#fff";
+    g.beginPath(); g.arc(36, 37, 2, 0, 7); g.fill();
+    g.strokeStyle = "#8b9bb4"; g.lineWidth = 6; g.lineCap = "round";
+    g.beginPath(); g.moveTo(18, 62); g.lineTo(10, 72); g.stroke();
+    g.beginPath(); g.moveTo(58, 62); g.lineTo(66, 72); g.stroke();
+    g.font = "17px sans-serif"; g.fillText("🎯", 54, 22);
   } else if (u.kind === "zap") {
     const hover = Math.sin(t / 260 + u.x * 2) * 3;
     g.fillStyle = "#5f4bb6";
@@ -347,7 +458,7 @@ function drawUnitChrome(g, state, u, X, Y) {
   // name plate
   g.font = "900 14px Trebuchet MS, sans-serif";
   g.textAlign = "center";
-  const label = u.side === "cat" ? u.name : u.name.replace("Wind-up ", "").replace("Turbo-Vac ", "");
+  const label = u.side === "cat" ? u.name : u.name.replace("Wind-up ", "").replace("Turbo-Vac ", "").replace("Laser ", "").replace(" Drone", "");
   const w = g.measureText(label).width + 12;
   g.fillStyle = u.side === "cat" ? "rgba(20,90,50,0.92)" : "rgba(120,25,40,0.92)";
   roundRect(g, X + 38 - w / 2, Y + 1, w, 17, 6); g.fill();
@@ -372,6 +483,8 @@ function drawUnitChrome(g, state, u, X, Y) {
   if (u.slow > 0) icons += "🐌";
   if (u.shield > 0) icons += "🛡" + u.shield;
   if (coverAt(state, u.x, u.y) > 0) icons += "🌿";
+  if (u.burn > 0) pill(g, X, Y + 40, "🔥 BURN -4", "rgba(200,80,0,0.95)");
+  if (u.marked > 0) pill(g, X, Y + 40, "🎯 MARKED +4", "rgba(177,30,60,0.95)");
   if (icons) {
     g.font = "900 15px Trebuchet MS, sans-serif";
     g.fillStyle = "rgba(10,14,40,0.85)";
@@ -391,7 +504,45 @@ function drawUnitChrome(g, state, u, X, Y) {
 export function drawBoard(g, state, t) {
   g.clearRect(0, 0, COLS * TILE, ROWS * TILE);
   drawTerrain(g, state, t);
+  if (state.night) {
+    g.fillStyle = "rgba(255,243,214,0.25)";
+    g.beginPath(); g.arc(716, 40, 34, 0, 7); g.fill();
+    g.fillStyle = "#fff3d6";
+    g.beginPath(); g.arc(716, 40, 24, 0, 7); g.fill();
+    g.fillStyle = "#35487c";
+    g.beginPath(); g.arc(728, 32, 20, 0, 7); g.fill();
+    g.font = "900 17px Trebuchet MS, sans-serif";
+    g.fillStyle = "#fff3d6";
+    g.fillText("🌙 MOONLIT ROOFTOPS", 12, 26);
+  }
   drawOverlays(g, state, t);
+  for (const tur of state.units.filter((u) => u.kind === "turret" && u.hp > 0)) {
+    const cats = state.units.filter((u) => u.side === "cat" && u.hp > 0);
+    if (!cats.length) break;
+    const target = [...cats].sort((a, b) =>
+      (Math.abs(a.x - tur.x) + Math.abs(a.y - tur.y)) -
+      (Math.abs(b.x - tur.x) + Math.abs(b.y - tur.y)))[0];
+    g.strokeStyle = "rgba(255,0,77,0.75)"; g.lineWidth = 2.5;
+    g.setLineDash([7, 6]);
+    g.beginPath();
+    g.moveTo(px(tur.x) + 38, py(tur.y) + 39);
+    g.lineTo(px(target.x) + 38, py(target.y) + 40);
+    g.stroke(); g.setLineDash([]);
+    g.strokeStyle = "#ff004d"; g.lineWidth = 3;
+    g.beginPath(); g.arc(px(target.x) + 38, py(target.y) + 40, 17, 0, 7); g.stroke();
+  }
+  if ((state.chain || 0) >= 2) {
+    g.font = "900 24px Trebuchet MS, sans-serif";
+    const label = "🔥 CHAIN x" + state.chain + "  +" + Math.min(4, state.chain) + " DMG";
+    const w = g.measureText(label).width + 28;
+    g.fillStyle = "rgba(160,60,0,0.92)";
+    roundRect(g, 380 - w / 2, 8, w, 38, 14); g.fill();
+    g.strokeStyle = "#ffd166"; g.lineWidth = 3;
+    roundRect(g, 380 - w / 2, 8, w, 38, 14); g.stroke();
+    g.fillStyle = "#ffffff"; g.textAlign = "center";
+    g.fillText(label, 380, 35);
+    g.textAlign = "left";
+  }
   const sorted = [...state.units].filter((u) => u.hp > 0).sort((a, b) => a.y - b.y);
   for (const u of sorted) {
     const X = px(u.x) + (u.animX || 0), Y = py(u.y) + (u.animY || 0);

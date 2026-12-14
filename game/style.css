@@ -7,26 +7,31 @@ body {
 }
 #app { width: 1280px; height: 720px; margin: 0 auto; position: relative; padding: 8px 10px; }
 #topbar {
-  display: flex; align-items: center; gap: 14px; height: 52px;
+  display: flex; align-items: center; gap: 9px; height: 52px;
   background: rgba(10, 14, 40, .72); border: 3px solid #ffcd75; border-radius: 14px;
   padding: 4px 14px;
 }
-#logo { font-size: 24px; font-weight: 900; letter-spacing: .5px; color: #ffcd75; white-space: nowrap; }
+#logo { font-size: 18px; font-weight: 900; letter-spacing: .5px; color: #ffcd75; white-space: nowrap; }
 #mission-banner {
-  font-size: 19px; font-weight: 800; background: #b13e53; color: #fff;
-  padding: 5px 14px; border-radius: 999px; white-space: nowrap;
+  font-size: 14.5px; font-weight: 800; background: #b13e53; color: #fff;
+  padding: 5px 10px; border-radius: 999px; white-space: nowrap;
 }
-#turn-order { display: flex; gap: 5px; flex: 1; justify-content: center; align-items: center; }
+#turn-order { display: flex; gap: 3px; flex: 1; justify-content: center; align-items: center; }
 #turn-order .pip {
-  width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-  font-size: 18px; border: 3px solid rgba(255,255,255,.35); background: #333c57; position: relative;
+  width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 15px; border: 2px solid rgba(255,255,255,.35); background: #333c57; position: relative;
 }
 #turn-order .pip.cat { background: #2f6f4f; }
 #turn-order .pip.foe { background: #7a2436; }
 #turn-order .pip.active { border-color: #ffcd75; transform: scale(1.22); box-shadow: 0 0 12px #ffcd75; }
 #turn-order .pip.done { opacity: .38; }
 #turn-order .pip.dead { opacity: .18; filter: grayscale(1); }
-#score-box { font-size: 19px; font-weight: 800; white-space: nowrap; }
+#chain-chip {
+  font-size: 14.5px; font-weight: 900; white-space: nowrap; color: #ffd166;
+  background: rgba(120,50,0,.85); border: 3px solid #ff9f1c; border-radius: 999px; padding: 4px 14px;
+}
+#chain-chip.hot { background: #b13e00; color: #fff; box-shadow: 0 0 14px #ff9f1c; transform: scale(1.06); }
+#score-box { font-size: 17px; font-weight: 800; white-space: nowrap; }
 #score-box b { color: #ffcd75; font-size: 23px; }
 #mute-btn { font-size: 20px; background: #333c57; border: 2px solid #8b9bb4; border-radius: 10px; padding: 3px 9px; cursor: pointer; }
 #stage { display: flex; gap: 10px; margin-top: 8px; }
@@ -135,6 +140,19 @@ button.act.armed { outline: 4px solid #ffcd75; transform: scale(1.04); }
   border-radius: 16px; padding: 14px 46px; box-shadow: 0 6px 0 #1e6b3a; margin-top: 10px;
 }
 .big-btn:hover { transform: scale(1.04); }
+.sheet .subtitle { font-size: 30px; font-weight: 900; color: #a8c8ec; letter-spacing: 2px; margin-top: 4px; }
+.upgrade-sheet { max-width: 1020px; }
+.upgrade-title { font-size: 28px; font-weight: 900; color: #ffd166; margin: 14px 0 12px; }
+.upgrade-row { display: flex; gap: 16px; justify-content: center; }
+.upgrade-card {
+  font: inherit; cursor: pointer; width: 270px; padding: 22px 16px; color: #fff;
+  background: linear-gradient(170deg, #3b5dc9, #29366f);
+  border: 4px solid #ffd166; border-radius: 18px; box-shadow: 0 10px 24px rgba(0,0,0,.45);
+}
+.upgrade-card:hover { transform: translateY(-5px) scale(1.03); background: linear-gradient(170deg, #b550e0, #571c8a); }
+.upgrade-card .up-icon { font-size: 58px; line-height: 1.1; }
+.upgrade-card .up-name { font-size: 27px; font-weight: 900; color: #ffd166; margin: 6px 0; }
+.upgrade-card .up-blurb { font-size: 19px; font-weight: 800; line-height: 1.35; }
 .sheet .final-stats { font-size: 24px; font-weight: 800; line-height: 1.6; }
 .sheet .final-stats b { color: #ffcd75; }
 </style>
